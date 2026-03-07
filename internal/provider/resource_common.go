@@ -212,12 +212,12 @@ func (r *commonCert) Create(ctx context.Context, req resource.CreateRequest, res
 		return
 	}
 
-	validFromBytes, err := time.Unix(int64(certificate.ValidAfter), 0).MarshalText()
+	validFromBytes, err := time.Unix(int64(certificate.ValidAfter), 0).UTC().MarshalText()
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to serialize validity start time", err.Error())
 		return
 	}
-	validToBytes, err := time.Unix(int64(certificate.ValidBefore), 0).MarshalText()
+	validToBytes, err := time.Unix(int64(certificate.ValidBefore), 0).UTC().MarshalText()
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to serialize validity end time", err.Error())
 		return
