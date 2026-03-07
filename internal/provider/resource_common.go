@@ -6,9 +6,10 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
-	"golang.org/x/crypto/ssh"
 	"math/big"
 	"time"
+
+	"golang.org/x/crypto/ssh"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -47,7 +48,6 @@ type commonCertModel struct {
 	ReadyForRenewal     types.Bool   `tfsdk:"ready_for_renewal"`
 	ValidityStartTime   types.String `tfsdk:"validity_start_time"`
 	ValidityEndTime     types.String `tfsdk:"validity_end_time"`
-	CAKeyAlgorithm      types.String `tfsdk:"ca_key_algorithm"`
 	CertAuthorizedKey   types.String `tfsdk:"cert_authorized_key"`
 	ID                  types.String `tfsdk:"id"`
 }
@@ -158,13 +158,6 @@ func (r *commonCert) Schema(ctx context.Context, req resource.SchemaRequest, res
 				Description: "The time until which the certificate is invalid, " +
 					"expressed as an [RFC3339](https://tools.ietf.org/html/rfc3339) timestamp.",
 			},
-			"ca_key_algorithm": schema.StringAttribute{
-				Computed: true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
-				},
-				Description: "Name of the algorithm used when generating the private key provided in `ca_private_key_pem`. ",
-			},
 			"cert_authorized_key": schema.StringAttribute{
 				Computed: true,
 				PlanModifiers: []planmodifier.String{
@@ -200,17 +193,12 @@ func (r *commonCert) Create(ctx context.Context, req resource.CreateRequest, res
 	}
 	certificate.CertType = r.certType
 
-	caPrvKey, algorithm, err := parsePrivateKeyPEM([]byte(newState.CAPrivateKeyPEM.ValueString()))
-	if err != nil {
-		resp.Diagnostics.AddError("Failed to parse CA private key PEM", err.Error())
-		return
-	}
-	signer, err := ssh.NewSignerFromKey(caPrvKey)
+	signer, err := ssh.ParsePrivateKey([]byte(newState.CAPrivateKeyPEM.ValueString()))
+
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create signer with private key", err.Error())
 		return
 	}
-	newState.CAKeyAlgorithm = types.StringValue(algorithm.String())
 
 	pubKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(newState.PublicKeyOpenSSH.ValueString()))
 	if err != nil {

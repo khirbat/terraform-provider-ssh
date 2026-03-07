@@ -6,10 +6,11 @@ package provider
 
 import (
 	"fmt"
-	"golang.org/x/crypto/ssh"
 	"reflect"
 	"testing"
 	"time"
+
+	"golang.org/x/crypto/ssh"
 
 	r "github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
@@ -22,7 +23,6 @@ func TestResourceUserCert(t *testing.T) {
 			{
 				Config: userCertConfig(1, 0),
 				Check: r.ComposeAggregateTestCheckFunc(
-					r.TestCheckResourceAttr("ssh_user_cert.test", "ca_key_algorithm", "ECDSA"),
 					r.TestCheckResourceAttr("ssh_user_cert.test", "validity_start_time", "2023-01-01T12:00:00Z"),
 					r.TestCheckResourceAttr("ssh_user_cert.test", "validity_end_time", "2023-01-01T13:00:00Z"),
 					r.TestCheckResourceAttr("ssh_user_cert.test", "ready_for_renewal", "false"),
