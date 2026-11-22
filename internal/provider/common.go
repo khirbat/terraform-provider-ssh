@@ -24,7 +24,7 @@ var overridableTimeFunc = func() time.Time {
 // It takes the resource.UpdateRequest `Plan` and sets it on resource.UpdateResponse State.
 //
 // Use this if the planned values should just be copied over into the new state.
-func updatedUsingPlan(ctx context.Context, req *resource.UpdateRequest, res *resource.UpdateResponse, model interface{}) {
+func updatedUsingPlan(ctx context.Context, req *resource.UpdateRequest, res *resource.UpdateResponse, model any) {
 	// Read the plan
 	res.Diagnostics.Append(req.Plan.Get(ctx, model)...)
 	if res.Diagnostics.HasError() {

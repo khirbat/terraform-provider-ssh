@@ -3,15 +3,21 @@
 package provider
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"fmt"
 	"math/big"
+	"net"
+	"os"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -26,6 +32,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/hashicorp/terraform-plugin-log/tflog"
 
 	"github.com/randomcoww/terraform-provider-ssh/internal/provider/attribute_plan_modifier_bool"
 )
@@ -38,6 +45,7 @@ type commonCert struct {
 // commonCertModel describes the resource data model.
 type commonCertModel struct {
 	CAPrivateKeyPEM     types.String `tfsdk:"ca_private_key_pem"`
+	CAPublicKeyOpenSSH  types.String `tfsdk:"ca_public_key_openssh"`
 	PublicKeyOpenSSH    types.String `tfsdk:"public_key_openssh"`
 	ValidityPeriodHours types.Int64  `tfsdk:"validity_period_hours"`
 	KeyID               types.String `tfsdk:"key_id"`
@@ -59,21 +67,35 @@ func (r *commonCert) Schema(ctx context.Context, req resource.SchemaRequest, res
 
 		Attributes: map[string]schema.Attribute{
 			"ca_private_key_pem": schema.StringAttribute{
-				Required: true,
+				Optional: true,
 				PlanModifiers: []planmodifier.String{
 					requireReplaceIfStateContainsPEMString(),
 				},
 				Sensitive: true,
+				Validators: []validator.String{
+					stringvalidator.ExactlyOneOf(
+						path.MatchRoot("ca_private_key_pem"),
+						path.MatchRoot("ca_public_key_openssh"),
+					),
+				},
 				Description: "Private key of the Certificate Authority (CA) used to sign the certificate, " +
 					"in [PEM (RFC 1421)](https://datatracker.ietf.org/doc/html/rfc1421) format.",
 			},
+			"ca_public_key_openssh": schema.StringAttribute{
+				Optional: true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
+				Description: "SSH public key of the Certificate Authority (CA) used to select a signing " +
+					"key from an SSH agent, in authorized keys format.",
+			},
+
 			"public_key_openssh": schema.StringAttribute{
 				Required: true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
-				Description: "SSH public key to sign, " +
-					"in authorized keys format.",
+				Description: "SSH public key to sign, in authorized keys format.",
 			},
 			"validity_period_hours": schema.Int64Attribute{
 				Required: true,
@@ -193,11 +215,67 @@ func (r *commonCert) Create(ctx context.Context, req resource.CreateRequest, res
 	}
 	certificate.CertType = r.certType
 
-	signer, err := ssh.ParsePrivateKey([]byte(newState.CAPrivateKeyPEM.ValueString()))
+	var signer ssh.Signer
+	var err error
+	if !newState.CAPrivateKeyPEM.IsNull() {
+		signer, err = ssh.ParsePrivateKey([]byte(newState.CAPrivateKeyPEM.ValueString()))
 
-	if err != nil {
-		resp.Diagnostics.AddError("Failed to create signer with private key", err.Error())
-		return
+		if err != nil {
+			resp.Diagnostics.AddError("Failed to create signer with private key", err.Error())
+			return
+		}
+	}
+
+	if !newState.CAPublicKeyOpenSSH.IsNull() {
+		var d net.Dialer
+		conn, err := d.DialContext(ctx, "unix", os.Getenv("SSH_AUTH_SOCK"))
+		if err != nil {
+			resp.Diagnostics.AddError("Failed to connect to ssh agent socket", err.Error())
+			return
+		}
+		defer conn.Close()
+
+		// Close the connection on cancellation because agent.Signers() and
+		// signer.Sign() can block.
+		ctx, cancel := context.WithCancel(ctx)
+
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			<-ctx.Done()
+			tflog.Debug(ctx, "Closing agent connection on cancellation")
+
+			err := conn.Close()
+			if err != nil {
+				tflog.Error(ctx, "conn.Close error: "+err.Error())
+			}
+		})
+		defer wg.Wait()
+		defer cancel()
+
+		agent := agent.NewClient(conn)
+		signers, err := agent.Signers()
+		if err != nil {
+			resp.Diagnostics.AddError("Failed to list SSH agent signers", err.Error())
+			return
+		}
+
+		pubKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(newState.CAPublicKeyOpenSSH.ValueString()))
+		if err != nil {
+			resp.Diagnostics.AddError("Failed to parse CA public key", err.Error())
+			return
+		}
+
+		pubKeyBytes := pubKey.Marshal()
+		for _, s := range signers {
+			if bytes.Equal(s.PublicKey().Marshal(), pubKeyBytes) {
+				signer = s
+				break
+			}
+		}
+		if signer == nil {
+			resp.Diagnostics.AddError("No signer found", "")
+			return
+		}
 	}
 
 	pubKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(newState.PublicKeyOpenSSH.ValueString()))
