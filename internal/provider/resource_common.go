@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"math/big"
 	"net"
-	"os"
 	"sync"
 	"time"
 
@@ -39,7 +38,8 @@ import (
 
 // commonCert defines the resource implementation.
 type commonCert struct {
-	certType uint32
+	certType    uint32
+	sshAuthSock types.String
 }
 
 // commonCertModel describes the resource data model.
@@ -199,6 +199,23 @@ func (r *commonCert) Schema(ctx context.Context, req resource.SchemaRequest, res
 }
 
 func (r *commonCert) Configure(ctx context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
+	if req.ProviderData == nil {
+		return
+	}
+
+	p, ok := req.ProviderData.(*sshProviderModel)
+	if !ok {
+		resp.Diagnostics.AddError(
+			"Unexpected Resource Configure Type",
+			fmt.Sprintf("Expected *sshProviderModel, got: %T. Please report this issue to the provider developers.", req.ProviderData),
+		)
+
+		return
+	}
+
+	tflog.Debug(ctx, "ssh_auth_sock is "+p.SSHAuthSock.String())
+
+	r.sshAuthSock = p.SSHAuthSock
 }
 
 func (r *commonCert) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -227,10 +244,16 @@ func (r *commonCert) Create(ctx context.Context, req resource.CreateRequest, res
 	}
 
 	if !newState.CAPublicKeyOpenSSH.IsNull() {
+		sock := r.sshAuthSock.ValueString()
+		if sock == "" {
+			resp.Diagnostics.AddError("Missing SSH agent socket",
+				"Set ssh_auth_sock in the provider configuration, or set SSH_AUTH_SOCK.")
+			return
+		}
 		var d net.Dialer
-		conn, err := d.DialContext(ctx, "unix", os.Getenv("SSH_AUTH_SOCK"))
+		conn, err := d.DialContext(ctx, "unix", sock)
 		if err != nil {
-			resp.Diagnostics.AddError("Failed to connect to ssh agent socket", err.Error())
+			resp.Diagnostics.AddError("Failed to connect to SSH agent socket: "+sock, err.Error())
 			return
 		}
 		defer conn.Close()

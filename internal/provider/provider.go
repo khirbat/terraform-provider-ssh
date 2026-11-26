@@ -4,11 +4,13 @@ package provider
 
 import (
 	"context"
+	"os"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 // Ensure sshProvider satisfies various provider interfaces.
@@ -24,6 +26,7 @@ type sshProvider struct {
 
 // sshProviderModel describes the provider data model.
 type sshProviderModel struct {
+	SSHAuthSock types.String `tfsdk:"ssh_auth_sock"`
 }
 
 func (p *sshProvider) Metadata(ctx context.Context, req provider.MetadataRequest, resp *provider.MetadataResponse) {
@@ -32,17 +35,30 @@ func (p *sshProvider) Metadata(ctx context.Context, req provider.MetadataRequest
 }
 
 func (p *sshProvider) Schema(ctx context.Context, req provider.SchemaRequest, resp *provider.SchemaResponse) {
-	resp.Schema = schema.Schema{}
+	resp.Schema = schema.Schema{
+		Attributes: map[string]schema.Attribute{
+			"ssh_auth_sock": schema.StringAttribute{
+				Optional:    true,
+				Description: "Unix socket for talking to an SSH agent",
+			},
+		},
+	}
 }
 
 func (p *sshProvider) Configure(ctx context.Context, req provider.ConfigureRequest, resp *provider.ConfigureResponse) {
-	var data sshProviderModel
+	var config sshProviderModel
+	diags := req.Config.Get(ctx, &config)
 
-	resp.Diagnostics.Append(req.Config.Get(ctx, &data)...)
-
+	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
+
+	if config.SSHAuthSock.IsNull() {
+		config.SSHAuthSock = types.StringValue(os.Getenv("SSH_AUTH_SOCK"))
+	}
+
+	resp.ResourceData = &config
 }
 
 func (p *sshProvider) Resources(ctx context.Context) []func() resource.Resource {
