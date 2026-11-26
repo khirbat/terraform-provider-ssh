@@ -33,7 +33,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 
-	"github.com/randomcoww/terraform-provider-ssh/internal/provider/attribute_plan_modifier_bool"
+	"github.com/khirbat/terraform-provider-ssh/internal/provider/attribute_plan_modifier_bool"
 )
 
 // commonCert defines the resource implementation.

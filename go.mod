@@ -1,4 +1,4 @@
-module github.com/randomcoww/terraform-provider-ssh
+module github.com/khirbat/terraform-provider-ssh
 
 go 1.26.0
 

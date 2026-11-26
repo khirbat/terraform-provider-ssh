@@ -8,7 +8,7 @@ import (
 	"log"
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
-	"github.com/randomcoww/terraform-provider-ssh/internal/provider"
+	"github.com/khirbat/terraform-provider-ssh/internal/provider"
 )
 
 var (
@@ -27,7 +27,7 @@ func main() {
 	flag.Parse()
 
 	opts := providerserver.ServeOpts{
-		Address: "registry.terraform.io/randomcoww/ssh",
+		Address: "registry.terraform.io/khirbat/ssh",
 		Debug:   debug,
 	}
 
