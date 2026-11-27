@@ -110,7 +110,7 @@ func (r *commonCert) Schema(ctx context.Context, req resource.SchemaRequest, res
 			"key_id": schema.StringAttribute{
 				Required: true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.UseStateForUnknown(),
+					stringplanmodifier.RequiresReplace(),
 				},
 				Description: "User or host identifier for certificate.",
 			},
