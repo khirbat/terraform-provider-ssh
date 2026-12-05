@@ -263,6 +263,21 @@ func TestResourceHostCertCAConflict(t *testing.T) {
 	})
 }
 
+func TestResourceHostCertCAMissing(t *testing.T) {
+	r.UnitTest(t, r.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
+		Steps: []r.TestStep{
+			{
+				Config: hostCertConfig("", "null", "null", keyId1),
+				ExpectError: regexp.MustCompile(regexp.QuoteMeta(
+					`No attribute specified when one (and only one) of
+[ca_private_key_pem,ca_public_key_openssh] is required`)),
+			},
+		},
+	})
+}
+
 func TestResourceHostCertNoSigner(t *testing.T) {
 	listener, _ := startAgent(t)
 	providerConfig := providerConfigHCL(listener.Addr().String())
@@ -274,6 +289,28 @@ func TestResourceHostCertNoSigner(t *testing.T) {
 			{
 				Config:      hostCertConfig(providerConfig, "null", caPublicKeyHCL(t), keyId1),
 				ExpectError: regexp.MustCompile("No signer found"),
+			},
+		},
+	})
+}
+
+func TestResourceHostCertAgentSocketError(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "agent-asdfg.sock") // non-existent socket
+	providerConfig := providerConfigHCL(sock)
+
+	r.UnitTest(t, r.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
+		Steps: []r.TestStep{
+			{
+				Config:      hostCertConfig(providerConfig, "null", caPublicKeyHCL(t), keyId1),
+				ExpectError: regexp.MustCompile("Failed to connect to SSH agent socket"),
+			},
+			{
+				Config: hostCertConfig(providerConfig, caPrivateKeyHCL(t), "null", keyId1),
+
+				// Private key signing doesn't need the agent socket.
+				Check: r.TestCheckResourceAttrSet("ssh_host_cert.test", "cert_authorized_key"),
 			},
 		},
 	})
@@ -408,6 +445,66 @@ func TestResourceHostCertAgentSigning(t *testing.T) {
 						criticalOptions := map[string]string{}
 						if expected, got := criticalOptions, cert.CriticalOptions; !reflect.DeepEqual(got, expected) {
 							return fmt.Errorf("incorrect Permissions.CriticalOptions: expected: %#v actual: %#v", expected, got)
+						}
+						return nil
+					}),
+				),
+			},
+		},
+	})
+}
+
+func TestResourceHostCertAgentSocketOverride(t *testing.T) {
+	listener, keyring := startAgent(t)
+	providerConfig := providerConfigHCL(listener.Addr().String())
+
+	privateKey, err := ssh.ParseRawPrivateKey([]byte(inputPrivateKey))
+	if err != nil {
+		t.Fatal("error parsing inputPrivateKey:", err)
+	}
+
+	err = keyring.Add(agent.AddedKey{
+		PrivateKey: privateKey,
+		Comment:    "resource_common_cert_test.go test key",
+	})
+	if err != nil {
+		t.Fatal("error adding key to keyring:", err)
+	}
+
+	signer, err := ssh.NewSignerFromKey(privateKey)
+	if err != nil {
+		t.Fatal("error creating signer:", err)
+	}
+
+	sock := filepath.Join(t.TempDir(), "agent-zxcvb.sock")
+
+	t.Setenv("SSH_AUTH_SOCK", sock)
+
+	r.UnitTest(t, r.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
+		Steps: []r.TestStep{
+			{
+				Config: hostCertConfig(providerConfig, "null", caPublicKeyHCL(t), keyId1),
+				Check: r.ComposeAggregateTestCheckFunc(
+					r.TestCheckResourceAttrWith("ssh_host_cert.test", "cert_authorized_key", func(value string) error {
+						pubKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(value))
+						if err != nil {
+							return fmt.Errorf("error parsing cert: %s", err)
+						}
+						cert, ok := pubKey.(*ssh.Certificate)
+						if !ok {
+							return fmt.Errorf("got wrong type for public key")
+						}
+
+						if !bytes.Equal(cert.SignatureKey.Marshal(), signer.PublicKey().Marshal()) {
+							return fmt.Errorf("certificate not signed by inputPrivateKey")
+						}
+
+						// Verify the certificate signature
+						checker := ssh.CertChecker{Clock: overridableTimeFunc}
+						if err := checker.CheckCert("test1.local", cert); err != nil {
+							return fmt.Errorf("invalid certificate: %w", err)
 						}
 						return nil
 					}),
