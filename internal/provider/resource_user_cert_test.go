@@ -21,7 +21,7 @@ func TestResourceUserCert(t *testing.T) {
 		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
 		Steps: []r.TestStep{
 			{
-				Config: userCertConfig(1, 0),
+				Config: userCertConfig(1, 0, keyId1),
 				Check: r.ComposeAggregateTestCheckFunc(
 					r.TestCheckResourceAttr("ssh_user_cert.test", "validity_start_time", "2023-01-01T12:00:00Z"),
 					r.TestCheckResourceAttr("ssh_user_cert.test", "validity_end_time", "2023-01-01T13:00:00Z"),
@@ -36,7 +36,7 @@ func TestResourceUserCert(t *testing.T) {
 							return fmt.Errorf("got wrong type for public key")
 						}
 
-						if expected, got := "testUser", cert.KeyId; got != expected {
+						if expected, got := keyId1, cert.KeyId; got != expected {
 							return fmt.Errorf("incorrect KeyId: %v, wanted %v", got, expected)
 						}
 
@@ -91,7 +91,7 @@ func TestResourceUserCertRenewalState(t *testing.T) {
 		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
 		Steps: []r.TestStep{
 			{
-				Config: userCertConfig(10, 2),
+				Config: userCertConfig(10, 2, keyId1),
 				Check:  r.TestCheckResourceAttr("ssh_user_cert.test", "ready_for_renewal", "false"),
 			},
 			{
@@ -102,7 +102,7 @@ func TestResourceUserCertRenewalState(t *testing.T) {
 			},
 			{
 				PreConfig: setTimeForTest("2023-01-01T21:00:00Z"),
-				Config:    userCertConfig(10, 2),
+				Config:    userCertConfig(10, 2, keyId1),
 				Check:     r.TestCheckResourceAttr("ssh_user_cert.test", "ready_for_renewal", "false"),
 			},
 		},
@@ -116,7 +116,7 @@ func TestResourceUserCertUpdate(t *testing.T) {
 		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
 		Steps: []r.TestStep{
 			{
-				Config: userCertConfig(10, 2),
+				Config: userCertConfig(10, 2, keyId1),
 				Check: r.TestCheckResourceAttrWith("ssh_user_cert.test", "cert_authorized_key", func(value string) error {
 					previousCert = value
 					return nil
@@ -124,7 +124,7 @@ func TestResourceUserCertUpdate(t *testing.T) {
 			},
 			{
 				PreConfig: setTimeForTest("2023-01-01T19:00:00Z"),
-				Config:    userCertConfig(10, 2),
+				Config:    userCertConfig(10, 2, keyId1),
 				Check: r.TestCheckResourceAttrWith("ssh_user_cert.test", "cert_authorized_key", func(value string) error {
 					if value != previousCert {
 						return fmt.Errorf("certificate updated even though still time until early renewal")
@@ -135,7 +135,7 @@ func TestResourceUserCertUpdate(t *testing.T) {
 			},
 			{
 				PreConfig: setTimeForTest("2023-01-01T21:00:00Z"),
-				Config:    userCertConfig(10, 2),
+				Config:    userCertConfig(10, 2, keyId1),
 				Check: r.TestCheckResourceAttrWith("ssh_user_cert.test", "cert_authorized_key", func(value string) error {
 					if value == previousCert {
 						return fmt.Errorf("certificate not updated even though early renewal time has passed")
@@ -157,7 +157,7 @@ func setTimeForTest(timeStr string) func() {
 	}
 }
 
-func userCertConfig(validity, earlyRenewal int) string {
+func userCertConfig(validity, earlyRenewal int, keyId string) string {
 	return providerConfig + fmt.Sprintf(`
 	resource "ssh_user_cert" "test" {
 		ca_private_key_pem = <<EOT
@@ -166,7 +166,7 @@ EOT
 		public_key_openssh = "%s"
 		validity_period_hours = %d
 		early_renewal_hours = %d
-		key_id = "testUser"
+		key_id = "%s"
 		valid_principals = [
 			"test1.local",
 			"test2.local",
@@ -181,7 +181,7 @@ EOT
 			"permit-pty"             = ""
 			"force-command"          = "/usr/bin/id"
 		}
-	}`, inputPrivateKey, inputPublicKeyOpenSSH, validity, earlyRenewal)
+	}`, inputPrivateKey, inputPublicKeyOpenSSH, validity, earlyRenewal, keyId)
 }
 
 const (
@@ -194,4 +194,6 @@ gi+o3CilfbQfQZ80swDjZnvsOB3Rmca6dzIJdq0P89B8A7GRGq4zDEITtBVdP7WY
 QveKd5z7HM3oQk7wRX0lO8AoWQvNOs+3FtW+g3PG7Q==
 -----END EC PRIVATE KEY-----`
 	inputPublicKeyOpenSSH = "ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAFM5KbXKVwcM545oB+0XUSI032WtFpk1HS+SW/uy72lS6kWpPItr+nuCHf/m0nSJwXr7s5HhY4ZHEgNtF41cl57IAChc2W/2f2genhG85N49UyRAv+Ex2f5WVMi9E973XqNR5t1xcchAfnVOfbc6Dqpfyh7zkwwr8wNm+CbOoQAcqKjoQ=="
+
+	keyId1 = "testUser"
 )
