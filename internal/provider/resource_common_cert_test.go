@@ -24,6 +24,31 @@ import (
 	r "github.com/hashicorp/terraform-plugin-testing/helper/resource"
 )
 
+type agentOptions struct {
+	failList, failSign bool
+}
+
+type testAgent struct {
+	agent.Agent
+	agentOptions
+}
+
+func (r testAgent) Sign(key ssh.PublicKey, data []byte) (*ssh.Signature, error) {
+	if r.failSign {
+		return nil, errors.New("signing refused")
+	}
+
+	return r.Agent.Sign(key, data)
+}
+
+func (r testAgent) List() ([]*agent.Key, error) {
+	if r.failList {
+		return nil, errors.New("key listing refused")
+	}
+
+	return r.Agent.List()
+}
+
 func hostCertConfig(providerConfig, caPrivateKey, caPublicKey, keyId string) string {
 	return providerConfig + fmt.Sprintf(`
 resource "ssh_host_cert" "test" {
@@ -175,7 +200,7 @@ func serveAgent(ctx context.Context, listener net.Listener, keyring agent.Agent)
 }
 
 // startAgent starts an in-memory SSH agent.
-func startAgent(t *testing.T) (net.Listener, agent.Agent) {
+func startAgent(t *testing.T, options ...agentOptions) (net.Listener, agent.Agent) {
 	t.Helper()
 
 	listener, cleanup, err := listenAgent("")
@@ -204,7 +229,16 @@ func startAgent(t *testing.T) (net.Listener, agent.Agent) {
 
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		err := serveAgent(t.Context(), listener, keyring)
+		var err error
+		if len(options) == 0 {
+			err = serveAgent(t.Context(), listener, keyring)
+		} else {
+			err = serveAgent(t.Context(), listener, testAgent{
+				Agent:        keyring,
+				agentOptions: options[0],
+			})
+		}
+
 		if err != nil {
 			t.Error("serveAgent() failed:", err)
 		}
@@ -240,6 +274,51 @@ func TestResourceHostCertNoSigner(t *testing.T) {
 			{
 				Config:      hostCertConfig(providerConfig, "null", caPublicKeyHCL(t), keyId1),
 				ExpectError: regexp.MustCompile("No signer found"),
+			},
+		},
+	})
+}
+
+func TestResourceHostCertAgentSigningError(t *testing.T) {
+	listener, keyring := startAgent(t, agentOptions{failSign: true})
+	providerConfig := providerConfigHCL(listener.Addr().String())
+
+	privateKey, err := ssh.ParseRawPrivateKey([]byte(inputPrivateKey))
+	if err != nil {
+		t.Fatal("error parsing inputPrivateKey:", err)
+	}
+
+	err = keyring.Add(agent.AddedKey{
+		PrivateKey: privateKey,
+		Comment:    "resource_common_cert_test.go test key",
+	})
+	if err != nil {
+		t.Fatal("error adding key to keyring:", err)
+	}
+
+	r.UnitTest(t, r.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
+		Steps: []r.TestStep{
+			{
+				Config:      hostCertConfig(providerConfig, "null", caPublicKeyHCL(t), keyId1),
+				ExpectError: regexp.MustCompile("Failed sign cert"),
+			},
+		},
+	})
+}
+
+func TestResourceHostCertAgentListError(t *testing.T) {
+	listener, _ := startAgent(t, agentOptions{failList: true})
+	providerConfig := providerConfigHCL(listener.Addr().String())
+
+	r.UnitTest(t, r.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
+		Steps: []r.TestStep{
+			{
+				Config:      hostCertConfig(providerConfig, "null", caPublicKeyHCL(t), keyId1),
+				ExpectError: regexp.MustCompile("Failed to list SSH agent signers"),
 			},
 		},
 	})
