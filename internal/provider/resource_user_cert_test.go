@@ -6,6 +6,7 @@ package provider
 
 import (
 	"fmt"
+	"math"
 	"reflect"
 	"testing"
 	"time"
@@ -63,16 +64,16 @@ func TestResourceUserCert(t *testing.T) {
 						permissions := map[string]string{
 							"permit-X11-forwarding":   "",
 							"permit-agent-forwarding": "",
-							"source-address":          "192.168.1.0/24",
+							"permit-port-forwarding":  "",
+							"permit-pty":              "",
 						}
 						if expected, got := permissions, cert.Extensions; !reflect.DeepEqual(got, expected) {
 							return fmt.Errorf("incorrect Permissions.Extensions: expected: %#v actual: %#v", expected, got)
 						}
 
 						criticalOptions := map[string]string{
-							"permit-port-forwarding": "",
-							"permit-pty":             "",
-							"force-command":          "/usr/bin/id",
+							"force-command":  "/usr/bin/id",
+							"source-address": "192.168.1.0/24",
 						}
 						if expected, got := criticalOptions, cert.CriticalOptions; !reflect.DeepEqual(got, expected) {
 							return fmt.Errorf("incorrect Permissions.CriticalOptions: expected: %#v actual: %#v", expected, got)
@@ -148,6 +149,74 @@ func TestResourceUserCertUpdate(t *testing.T) {
 	})
 }
 
+func TestResourceUserCertValidityOverflow(t *testing.T) {
+	// First whole-hour value that overflows when multiplied by time.Hour.
+	const validityHours = math.MaxInt64/int64(time.Hour) + 1
+
+	r.UnitTest(t, r.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
+		Steps: []r.TestStep{
+			{
+				Config: userCertConfig(int(validityHours), 0, keyId1),
+				Check: r.TestCheckResourceAttrWith("ssh_user_cert.test", "cert_authorized_key", func(value string) error {
+					pubKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(value))
+					if err != nil {
+						return fmt.Errorf("error parsing cert: %w", err)
+					}
+					cert, ok := pubKey.(*ssh.Certificate)
+					if !ok {
+						return fmt.Errorf("got wrong type for public key")
+					}
+
+					expected := cert.ValidAfter + uint64(validityHours)*3600
+					if cert.ValidBefore != expected {
+						return fmt.Errorf("FIXME incorrect ValidBefore: %d, wanted %d", cert.ValidBefore, expected)
+					}
+					return nil
+				}),
+			},
+		},
+	})
+}
+
+func TestResourceUserCertUnknownValidity(t *testing.T) {
+	t.Log("FIXME unknown validity causes an inconsistent plan")
+
+	r.UnitTest(t, r.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
+		Steps: []r.TestStep{
+			{
+				Config: userCertConfigHCL("terraform_data.hours.output", "0", 1),
+				Check: r.ComposeAggregateTestCheckFunc(
+					r.TestCheckResourceAttr("ssh_user_cert.test", "validity_period_hours", "1"),
+					r.TestCheckResourceAttr("ssh_user_cert.test", "ready_for_renewal", "false"),
+				),
+			},
+		},
+	})
+}
+
+func TestResourceUserCertUnknownEarlyRenewal(t *testing.T) {
+	t.Log("FIXME unknown early renewal hours cause a conversion error")
+
+	r.UnitTest(t, r.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
+		Steps: []r.TestStep{
+			{Config: userCertConfigHCL("10", "2", 2)},
+			{
+				Config: userCertConfigHCL("10", "terraform_data.hours.output", 1),
+				Check: r.ComposeAggregateTestCheckFunc(
+					r.TestCheckResourceAttr("ssh_user_cert.test", "early_renewal_hours", "1"),
+					r.TestCheckResourceAttr("ssh_user_cert.test", "ready_for_renewal", "false"),
+				),
+			},
+		},
+	})
+}
+
 func setTimeForTest(timeStr string) func() {
 	return func() {
 		overridableTimeFunc = func() time.Time {
@@ -174,14 +243,34 @@ EOT
 		extensions = {
 			"permit-X11-forwarding"   = ""
 			"permit-agent-forwarding" = ""
-			"source-address"          = "192.168.1.0/24"
+			"permit-port-forwarding"  = ""
+			"permit-pty"              = ""
 		}
 		critical_options = {
-			"permit-port-forwarding" = ""
-			"permit-pty"             = ""
-			"force-command"          = "/usr/bin/id"
+			"force-command"  = "/usr/bin/id"
+			"source-address" = "192.168.1.0/24"
 		}
 	}`, inputPrivateKey, inputPublicKeyOpenSSH, validity, earlyRenewal, keyId)
+}
+
+func userCertConfigHCL(validity, earlyRenewal string, hours int) string {
+	return providerConfig + fmt.Sprintf(`
+resource "terraform_data" "hours" {
+    input = %d
+}
+
+resource "ssh_user_cert" "test" {
+    ca_private_key_pem = <<EOT
+%s
+EOT
+    public_key_openssh    = %q
+    validity_period_hours = %s
+    early_renewal_hours   = %s
+    key_id               = %q
+    valid_principals      = ["test1.local"]
+    extensions           = {}
+    critical_options     = {}
+}`, hours, inputPrivateKey, inputPublicKeyOpenSSH, validity, earlyRenewal, keyId1)
 }
 
 const (

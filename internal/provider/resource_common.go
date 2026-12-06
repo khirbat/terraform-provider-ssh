@@ -373,6 +373,8 @@ func baseCertificate(ctx context.Context, plan *tfsdk.Plan) (*ssh.Certificate, d
 	}
 	now := overridableTimeFunc()
 	template.ValidAfter = uint64(now.Unix())
+
+	// FIXME see TestResourceUserCertValidityOverflow
 	template.ValidBefore = uint64(now.Add(time.Duration(validityPeriodHours) * time.Hour).Unix())
 
 	serialNumberLimit := new(big.Int).Lsh(big.NewInt(1), 128)
