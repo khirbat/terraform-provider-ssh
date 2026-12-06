@@ -69,7 +69,7 @@ func (r *commonCert) Schema(ctx context.Context, req resource.SchemaRequest, res
 			"ca_private_key_pem": schema.StringAttribute{
 				Optional: true,
 				PlanModifiers: []planmodifier.String{
-					requireReplaceIfStateContainsPEMString(),
+					stringplanmodifier.RequiresReplace(),
 				},
 				Sensitive: true,
 				Validators: []validator.String{
