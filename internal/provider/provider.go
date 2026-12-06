@@ -38,8 +38,8 @@ func (p *sshProvider) Schema(ctx context.Context, req provider.SchemaRequest, re
 	resp.Schema = schema.Schema{
 		Attributes: map[string]schema.Attribute{
 			"ssh_auth_sock": schema.StringAttribute{
-				Optional:    true,
-				Description: "Unix socket for talking to an SSH agent",
+				Optional:            true,
+				MarkdownDescription: "Unix socket path for connecting to an SSH agent. If omitted, the environment variable [`SSH_AUTH_SOCK`](https://man.openbsd.org/ssh-add#SSH_AUTH_SOCK) is used. Used only for resources that set `ca_public_key_openssh`.",
 			},
 		},
 	}

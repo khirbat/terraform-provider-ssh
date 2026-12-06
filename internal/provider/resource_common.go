@@ -61,9 +61,14 @@ type commonCertModel struct {
 }
 
 func (r *commonCert) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
+	certType, principals := "host", "hostnames"
+	if r.certType == ssh.UserCert {
+		certType, principals = "user", "usernames"
+	}
+
 	resp.Schema = schema.Schema{
 		// This description is used by the documentation generator and the language server.
-		MarkdownDescription: "Create SSH certificate",
+		MarkdownDescription: fmt.Sprintf("Create an SSH %s certificate.", certType),
 
 		Attributes: map[string]schema.Attribute{
 			"ca_private_key_pem": schema.StringAttribute{
@@ -78,16 +83,14 @@ func (r *commonCert) Schema(ctx context.Context, req resource.SchemaRequest, res
 						path.MatchRoot("ca_public_key_openssh"),
 					),
 				},
-				Description: "Private key of the Certificate Authority (CA) used to sign the certificate, " +
-					"in [PEM (RFC 1421)](https://datatracker.ietf.org/doc/html/rfc1421) format.",
+				Description: "Private key of the certificate authority (CA), in PEM or OpenSSH format, used to sign the certificate.",
 			},
 			"ca_public_key_openssh": schema.StringAttribute{
 				Optional: true,
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
-				Description: "SSH public key of the Certificate Authority (CA) used to select a signing " +
-					"key from an SSH agent, in authorized keys format.",
+				Description: "Public key of the certificate authority (CA), in OpenSSH authorized-key format, used to select the matching signing key from an SSH agent.",
 			},
 
 			"public_key_openssh": schema.StringAttribute{
@@ -112,7 +115,7 @@ func (r *commonCert) Schema(ctx context.Context, req resource.SchemaRequest, res
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.RequiresReplace(),
 				},
-				Description: "User or host identifier for certificate.",
+				Description: "Identifier for the certificate.",
 			},
 			"valid_principals": schema.ListAttribute{
 				ElementType: types.StringType,
@@ -120,7 +123,7 @@ func (r *commonCert) Schema(ctx context.Context, req resource.SchemaRequest, res
 				PlanModifiers: []planmodifier.List{
 					listplanmodifier.RequiresReplace(),
 				},
-				Description: "List of hostnames to use as subjects of the certificate.",
+				Description: fmt.Sprintf("List of %s to use as principals of the certificate.", principals),
 			},
 			"critical_options": schema.MapAttribute{
 				ElementType: types.StringType,
@@ -169,7 +172,7 @@ func (r *commonCert) Schema(ctx context.Context, req resource.SchemaRequest, res
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
-				Description: "The time after which the certificate is valid, " +
+				Description: "The time at which the certificate becomes valid, " +
 					"expressed as an [RFC3339](https://tools.ietf.org/html/rfc3339) timestamp.",
 			},
 			"validity_end_time": schema.StringAttribute{
@@ -177,7 +180,7 @@ func (r *commonCert) Schema(ctx context.Context, req resource.SchemaRequest, res
 				PlanModifiers: []planmodifier.String{
 					stringplanmodifier.UseStateForUnknown(),
 				},
-				Description: "The time until which the certificate is invalid, " +
+				Description: "The time at which the certificate expires, " +
 					"expressed as an [RFC3339](https://tools.ietf.org/html/rfc3339) timestamp.",
 			},
 			"cert_authorized_key": schema.StringAttribute{
