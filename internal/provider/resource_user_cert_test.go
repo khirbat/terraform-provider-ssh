@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"regexp"
 	"testing"
 	"time"
 
@@ -217,6 +218,33 @@ func TestResourceUserCertUnknownEarlyRenewal(t *testing.T) {
 	})
 }
 
+func TestResourceUserCertRejectCert(t *testing.T) {
+	userCertConfig := fmt.Sprintf(`
+	resource "ssh_user_cert" "test" {
+	    ca_private_key_pem = <<EOT
+	%s
+	EOT
+	    public_key_openssh    = %q
+	    validity_period_hours = 10
+	    early_renewal_hours   = 1
+	    key_id               = %q
+	    valid_principals      = ["alice"]
+	    extensions           = {}
+	    critical_options     = {}
+	}`, inputPrivateKey, testCertOpenSSH, keyId1)
+
+	r.UnitTest(t, r.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
+		Steps: []r.TestStep{
+			{
+				Config:      userCertConfig,
+				ExpectError: regexp.MustCompile("public_key_openssh should be a plain SSH public key"),
+			},
+		},
+	})
+}
+
 func setTimeForTest(timeStr string) func() {
 	return func() {
 		overridableTimeFunc = func() time.Time {
@@ -283,6 +311,11 @@ gi+o3CilfbQfQZ80swDjZnvsOB3Rmca6dzIJdq0P89B8A7GRGq4zDEITtBVdP7WY
 QveKd5z7HM3oQk7wRX0lO8AoWQvNOs+3FtW+g3PG7Q==
 -----END EC PRIVATE KEY-----`
 	inputPublicKeyOpenSSH = "ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAFM5KbXKVwcM545oB+0XUSI032WtFpk1HS+SW/uy72lS6kWpPItr+nuCHf/m0nSJwXr7s5HhY4ZHEgNtF41cl57IAChc2W/2f2genhG85N49UyRAv+Ex2f5WVMi9E973XqNR5t1xcchAfnVOfbc6Dqpfyh7zkwwr8wNm+CbOoQAcqKjoQ=="
+
+	// ssh-keygen -s ca -I id-xyz -n user id_ecdsa_test.pub  # after saving inputPrivateKey in ca and inputPublicKeyOpenSSH in id_ecdsa_test.pub.
+	testCertOpenSSH = `
+ecdsa-sha2-nistp521-cert-v01@openssh.com AAAAKGVjZHNhLXNoYTItbmlzdHA1MjEtY2VydC12MDFAb3BlbnNzaC5jb20AAAAgdWn7vrPYiAh2jdlns7+XLa1MK1EGtMkEjpxEzyHRAjQAAAAIbmlzdHA1MjEAAACFBAFM5KbXKVwcM545oB+0XUSI032WtFpk1HS+SW/uy72lS6kWpPItr+nuCHf/m0nSJwXr7s5HhY4ZHEgNtF41cl57IAChc2W/2f2genhG85N49UyRAv+Ex2f5WVMi9E973XqNR5t1xcchAfnVOfbc6Dqpfyh7zkwwr8wNm+CbOoQAcqKjoQAAAAAAAAAAAAAAAQAAAAZpZC14eXoAAAAIAAAABHVzZXIAAAAAAAAAAP//////////AAAAAAAAAIIAAAAVcGVybWl0LVgxMS1mb3J3YXJkaW5nAAAAAAAAABdwZXJtaXQtYWdlbnQtZm9yd2FyZGluZwAAAAAAAAAWcGVybWl0LXBvcnQtZm9yd2FyZGluZwAAAAAAAAAKcGVybWl0LXB0eQAAAAAAAAAOcGVybWl0LXVzZXItcmMAAAAAAAAAAAAAAKwAAAATZWNkc2Etc2hhMi1uaXN0cDUyMQAAAAhuaXN0cDUyMQAAAIUEANNIYHS33Lh7idWlESj5XmPK2owqQ45QmdhMphubZc3Yc8rTXMU4kcc2qa7u4EUo2k6ZEgyCL6jcKKV9tB9BnzSzAONme+w4HdGZxrp3Mgl2rQ/z0HwDsZEarjMMQhO0FV0/tZhC94p3nPsczehCTvBFfSU7wChZC806z7cW1b6Dc8btAAAApwAAABNlY2RzYS1zaGEyLW5pc3RwNTIxAAAAjAAAAEIBw0FaN1yZJOTSsqXjePYQ9JcmWJFfYPABFnBLO/xgT/9wYJspmiYg3uwY4f9yYcXFdtmj2lTMfg9SO1sasllesd8AAABCAf1GkDuIgTGEK1uOljTsSn68bHLODts3KN9X7URDmb/zTl+qqL8kInM2Tr/NYGfgO0MepVeiWWLV+yAU8Y8H0xyx id_ecdsa_test.pub
+`
 
 	keyId1 = "testUser"
 )

@@ -16,6 +16,8 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/mapvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -121,6 +123,11 @@ func (r *commonCert) Schema(ctx context.Context, req resource.SchemaRequest, res
 				PlanModifiers: []planmodifier.List{
 					listplanmodifier.RequiresReplace(),
 				},
+				Validators: []validator.List{
+					listvalidator.SizeAtLeast(1),
+					listvalidator.NoNullValues(),
+					listvalidator.ValueStringsAre(stringvalidator.LengthAtLeast(1)),
+				},
 				Description: fmt.Sprintf("List of %s to use as principals of the certificate.", principals),
 			},
 			"critical_options": schema.MapAttribute{
@@ -129,6 +136,9 @@ func (r *commonCert) Schema(ctx context.Context, req resource.SchemaRequest, res
 				PlanModifiers: []planmodifier.Map{
 					mapplanmodifier.RequiresReplace(),
 				},
+				Validators: []validator.Map{
+					mapvalidator.NoNullValues(),
+				},
 				Description: "Map of critical options for certificate usage permissions.",
 			},
 			"extensions": schema.MapAttribute{
@@ -136,6 +146,9 @@ func (r *commonCert) Schema(ctx context.Context, req resource.SchemaRequest, res
 				Required:    true,
 				PlanModifiers: []planmodifier.Map{
 					mapplanmodifier.RequiresReplace(),
+				},
+				Validators: []validator.Map{
+					mapvalidator.NoNullValues(),
 				},
 				Description: "Map of extensions for certificate usage permissions.",
 			},
@@ -282,9 +295,17 @@ func (r *commonCert) Create(ctx context.Context, req resource.CreateRequest, res
 			return
 		}
 
-		pubKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(newState.CAPublicKeyOpenSSH.ValueString()))
+		pubKey, _, _, rest, err := ssh.ParseAuthorizedKey([]byte(newState.CAPublicKeyOpenSSH.ValueString()))
 		if err != nil {
 			resp.Diagnostics.AddError("Failed to parse CA public key", err.Error())
+			return
+		}
+		if len(bytes.TrimSpace(rest)) > 0 {
+			resp.Diagnostics.AddAttributeError(
+				path.Root("ca_public_key_openssh"),
+				"Invalid SSH public key",
+				"Unexpected data after the public key.",
+			)
 			return
 		}
 
@@ -301,13 +322,35 @@ func (r *commonCert) Create(ctx context.Context, req resource.CreateRequest, res
 		}
 	}
 
-	pubKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(newState.PublicKeyOpenSSH.ValueString()))
+	pubKey, _, _, rest, err := ssh.ParseAuthorizedKey([]byte(newState.PublicKeyOpenSSH.ValueString()))
 	if err != nil {
-		resp.Diagnostics.AddError("Failed to parse public_key_openssh", err.Error())
+		resp.Diagnostics.AddAttributeError(
+			path.Root("public_key_openssh"),
+			"Failed to parse public_key_openssh",
+			err.Error(),
+		)
 		return
 	}
-	certificate.Key = pubKey
+	if len(bytes.TrimSpace(rest)) > 0 {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("public_key_openssh"),
+			"Invalid SSH public key",
+			"Unexpected data after the public key.",
+		)
+		return
+	}
 
+	cert, ok := pubKey.(*ssh.Certificate)
+	if ok {
+		resp.Diagnostics.AddAttributeError(
+			path.Root("public_key_openssh"),
+			"Invalid public_key_openssh",
+			"public_key_openssh should be a plain SSH public key, not "+cert.Type(),
+		)
+		return
+	}
+
+	certificate.Key = pubKey
 	if err := certificate.SignCert(rand.Reader, signer); err != nil {
 		resp.Diagnostics.AddError("Failed to sign certificate", err.Error())
 		return
