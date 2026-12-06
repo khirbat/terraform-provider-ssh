@@ -36,13 +36,11 @@ import (
 	"github.com/khirbat/terraform-provider-ssh/internal/provider/attribute_plan_modifier_bool"
 )
 
-// commonCert defines the resource implementation.
 type commonCert struct {
 	certType    uint32
 	sshAuthSock types.String
 }
 
-// commonCertModel describes the resource data model.
 type commonCertModel struct {
 	CAPrivateKeyPEM     types.String `tfsdk:"ca_private_key_pem"`
 	CAPublicKeyOpenSSH  types.String `tfsdk:"ca_public_key_openssh"`
@@ -142,7 +140,6 @@ func (r *commonCert) Schema(ctx context.Context, req resource.SchemaRequest, res
 				Description: "Map of extensions for certificate usage permissions.",
 			},
 
-			// Optional
 			"early_renewal_hours": schema.Int64Attribute{
 				Optional: true,
 				Computed: true,
@@ -306,13 +303,13 @@ func (r *commonCert) Create(ctx context.Context, req resource.CreateRequest, res
 
 	pubKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(newState.PublicKeyOpenSSH.ValueString()))
 	if err != nil {
-		resp.Diagnostics.AddError("Failed to marshal public key error", err.Error())
+		resp.Diagnostics.AddError("Failed to parse public_key_openssh", err.Error())
 		return
 	}
 	certificate.Key = pubKey
 
 	if err := certificate.SignCert(rand.Reader, signer); err != nil {
-		resp.Diagnostics.AddError("Failed sign cert", err.Error())
+		resp.Diagnostics.AddError("Failed to sign certificate", err.Error())
 		return
 	}
 

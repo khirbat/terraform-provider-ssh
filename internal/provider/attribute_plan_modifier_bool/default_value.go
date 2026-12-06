@@ -16,7 +16,7 @@ import (
 type readyForRenewalAttributePlanModifier struct {
 }
 
-// ReadyForRenewal is an helper to instantiate a defaultValueAttributePlanModifier.
+// ReadyForRenewal returns the plan modifier for ready_for_renewal.
 func ReadyForRenewal() planmodifier.Bool {
 	return &readyForRenewalAttributePlanModifier{}
 }

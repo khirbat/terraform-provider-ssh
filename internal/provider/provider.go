@@ -16,7 +16,6 @@ import (
 // Ensure sshProvider satisfies various provider interfaces.
 var _ provider.Provider = &sshProvider{}
 
-// sshProvider defines the provider implementation.
 type sshProvider struct {
 	// version is set to the provider version on release, "dev" when the
 	// provider is built and ran locally, and "test" when running acceptance
@@ -24,7 +23,6 @@ type sshProvider struct {
 	version string
 }
 
-// sshProviderModel describes the provider data model.
 type sshProviderModel struct {
 	SSHAuthSock types.String `tfsdk:"ssh_auth_sock"`
 }

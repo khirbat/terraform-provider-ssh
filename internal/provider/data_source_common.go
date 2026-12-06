@@ -11,7 +11,6 @@ import (
 // Ensure provider defined types fully satisfy framework interfaces.
 var _ datasource.DataSource = &commonDataSource{}
 
-// commonDataSource defines the data source implementation.
 type commonDataSource struct{}
 
 func (d *commonDataSource) Metadata(ctx context.Context, req datasource.MetadataRequest, resp *datasource.MetadataResponse) {

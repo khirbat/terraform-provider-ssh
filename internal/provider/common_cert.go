@@ -16,7 +16,6 @@ import (
 )
 
 func modifyPlanIfCertificateReadyForRenewal(ctx context.Context, req *resource.ModifyPlanRequest, res *resource.ModifyPlanResponse) {
-	// Retrieve `validity_end_time` and confirm is a known, non-null value
 	validityEndTimePath := path.Root("validity_end_time")
 	var validityEndTimeStr types.String
 	res.Diagnostics.Append(req.Plan.GetAttribute(ctx, validityEndTimePath, &validityEndTimeStr)...)
@@ -27,7 +26,6 @@ func modifyPlanIfCertificateReadyForRenewal(ctx context.Context, req *resource.M
 		return
 	}
 
-	// Parse `validity_end_time`
 	validityEndTime, err := time.Parse(time.RFC3339, validityEndTimeStr.ValueString())
 	if err != nil {
 		res.Diagnostics.AddError(
@@ -37,7 +35,6 @@ func modifyPlanIfCertificateReadyForRenewal(ctx context.Context, req *resource.M
 		return
 	}
 
-	// Retrieve `early_renewal_hours`
 	earlyRenewalHoursPath := path.Root("early_renewal_hours")
 	var earlyRenewalHours int64
 	res.Diagnostics.Append(req.Plan.GetAttribute(ctx, earlyRenewalHoursPath, &earlyRenewalHours)...)
@@ -47,11 +44,9 @@ func modifyPlanIfCertificateReadyForRenewal(ctx context.Context, req *resource.M
 
 	currentTime := overridableTimeFunc()
 
-	// Determine the time from which an "early renewal" is possible
 	earlyRenewalPeriod := time.Duration(-earlyRenewalHours) * time.Hour
 	earlyRenewalTime := validityEndTime.Add(earlyRenewalPeriod)
 
-	// If "early renewal" time has passed, mark it "ready for renewal"
 	timeToEarlyRenewal := earlyRenewalTime.Sub(currentTime)
 	if timeToEarlyRenewal <= 0 {
 		tflog.Info(ctx, "Certificate is ready for early renewal")
@@ -62,7 +57,6 @@ func modifyPlanIfCertificateReadyForRenewal(ctx context.Context, req *resource.M
 }
 
 func modifyStateIfCertificateReadyForRenewal(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {
-	// Retrieve `validity_end_time` and confirm is a known, non-null value
 	validityEndTimePath := path.Root("validity_end_time")
 	var validityEndTimeStr types.String
 	resp.Diagnostics.Append(req.State.GetAttribute(ctx, validityEndTimePath, &validityEndTimeStr)...)
@@ -73,7 +67,6 @@ func modifyStateIfCertificateReadyForRenewal(ctx context.Context, req resource.R
 		return
 	}
 
-	// Parse `validity_end_time`
 	validityEndTime, err := time.Parse(time.RFC3339, validityEndTimeStr.ValueString())
 	if err != nil {
 		resp.Diagnostics.AddError(
@@ -83,7 +76,6 @@ func modifyStateIfCertificateReadyForRenewal(ctx context.Context, req resource.R
 		return
 	}
 
-	// Retrieve `early_renewal_hours`
 	earlyRenewalHoursPath := path.Root("early_renewal_hours")
 	var earlyRenewalHours int64
 	resp.Diagnostics.Append(req.State.GetAttribute(ctx, earlyRenewalHoursPath, &earlyRenewalHours)...)
@@ -93,11 +85,9 @@ func modifyStateIfCertificateReadyForRenewal(ctx context.Context, req resource.R
 
 	currentTime := overridableTimeFunc()
 
-	// Determine the time from which an "early renewal" is possible
 	earlyRenewalPeriod := time.Duration(-earlyRenewalHours) * time.Hour
 	earlyRenewalTime := validityEndTime.Add(earlyRenewalPeriod)
 
-	// If "early renewal" time has passed, mark it "ready for renewal"
 	timeToEarlyRenewal := earlyRenewalTime.Sub(currentTime)
 	if timeToEarlyRenewal <= 0 {
 		tflog.Info(ctx, "Certificate is ready for early renewal")

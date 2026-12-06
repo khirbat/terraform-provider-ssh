@@ -339,7 +339,7 @@ func TestResourceHostCertAgentSigningError(t *testing.T) {
 		Steps: []r.TestStep{
 			{
 				Config:      hostCertConfig(providerConfig, "null", caPublicKeyHCL(t), keyId1),
-				ExpectError: regexp.MustCompile("Failed sign cert"),
+				ExpectError: regexp.MustCompile("Failed to sign certificate"),
 			},
 		},
 	})
