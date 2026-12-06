@@ -1,0 +1,22 @@
+---
+page_title: "ssh Provider"
+subcategory: ""
+description: |-
+  A Terraform provider for creating [SSH certificates](https://man.openbsd.org/ssh-keygen#CERTIFICATES).
+---
+
+# ssh Provider
+
+A Terraform provider for creating [SSH certificates](https://man.openbsd.org/ssh-keygen#CERTIFICATES).
+
+Certificates can be signed using either a CA private key or an SSH agent.
+
+## Example Usage
+
+```terraform
+provider "ssh" {
+    ssh_auth_sock = "/tmp/ssh-cS7EnTcBCG/agent.271828"
+}
+```
+
+{{ .SchemaMarkdown | trimspace }}

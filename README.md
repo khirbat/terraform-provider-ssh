@@ -13,14 +13,6 @@ The provider uses [`SSH_AUTH_SOCK`](https://man.openbsd.org/ssh-agent#ENVIRONMEN
 Save the CA public key from [Secretive](https://github.com/maxgoedjen/secretive) as `ca.pub` and the public key to be signed as `key.pub`.
 
 ```hcl
-terraform {
-    required_providers {
-        ssh = {
-            source = "khirbat/ssh"
-        }
-    }
-}
-
 provider "ssh" {
     ssh_auth_sock = pathexpand("~/Library/Containers/com.maxgoedjen.Secretive.SecretAgent/Data/socket.ssh")
 }
@@ -49,7 +41,26 @@ ssh-keygen -L -f host-cert.pub    # inspect the certificate
 
 ## Development
 
+### Building and testing
+
 ```sh
-make install
+make install  # installs terraform-provider-ssh in $HOME/go/bin by default
 make test
 ```
+
+#### Testing with [OpenTofu](https://opentofu.org/docs/language/providers/#how-to-develop-providers)
+
+```sh
+TF_ACC_PROVIDER_NAMESPACE=hashicorp \
+TF_ACC_PROVIDER_HOST=registry.opentofu.org \
+TF_ACC_TERRAFORM_PATH=$(which tofu) \
+    make test
+```
+
+### Using a local build
+
+See [Development Overrides for Provider Developers](https://developer.hashicorp.com/terraform/cli/config/config-file#development-overrides-for-provider-developers).
+
+### Generating documentation
+
+Run `make generate` after editing `templates/` to regenerate the documentation.
