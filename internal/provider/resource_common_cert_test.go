@@ -414,17 +414,22 @@ func TestResourceHostCertAgentSigning(t *testing.T) {
 					r.TestCheckResourceAttr("ssh_host_cert.test", "validity_end_time", "2023-01-01T13:00:00Z"),
 					r.TestCheckResourceAttr("ssh_host_cert.test", "ready_for_renewal", "false"),
 					r.TestCheckResourceAttrWith("ssh_host_cert.test", "cert_authorized_key", func(value string) error {
-						pubKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(value))
+						cert, err := parseCert(value)
 						if err != nil {
-							return fmt.Errorf("error parsing cert: %s", err)
-						}
-						cert, ok := pubKey.(*ssh.Certificate)
-						if !ok {
-							return fmt.Errorf("got wrong type for public key")
+							return err
 						}
 
 						if !bytes.Equal(cert.SignatureKey.Marshal(), signer.PublicKey().Marshal()) {
 							return fmt.Errorf("certificate not signed by inputPrivateKey")
+						}
+
+						hostKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(inputPublicKeyOpenSSH))
+						if err != nil {
+							return fmt.Errorf("error parsing inputPublicKeyOpenSSH: %w", err)
+						}
+
+						if !bytes.Equal(cert.Key.Marshal(), hostKey.Marshal()) {
+							return fmt.Errorf("certificate contains a different host public key")
 						}
 
 						// Verify the certificate signature
