@@ -40,15 +40,15 @@ func modifyPlanIfCertificateReadyForRenewal(ctx context.Context, req *resource.M
 	}
 
 	earlyRenewalHoursPath := path.Root("early_renewal_hours")
-	var earlyRenewalHours int64
+	var earlyRenewalHours types.Int64
 	res.Diagnostics.Append(req.Plan.GetAttribute(ctx, earlyRenewalHoursPath, &earlyRenewalHours)...)
-	if res.Diagnostics.HasError() {
+	if res.Diagnostics.HasError() || earlyRenewalHours.IsUnknown() {
 		return
 	}
 
 	currentTime := overridableTimeFunc()
 
-	earlyRenewalPeriod := time.Duration(-earlyRenewalHours) * time.Hour
+	earlyRenewalPeriod := time.Duration(-earlyRenewalHours.ValueInt64()) * time.Hour
 	earlyRenewalTime := validityEndTime.Add(earlyRenewalPeriod)
 
 	timeToEarlyRenewal := earlyRenewalTime.Sub(currentTime)

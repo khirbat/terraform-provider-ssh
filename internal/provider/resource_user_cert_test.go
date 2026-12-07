@@ -177,8 +177,6 @@ func TestResourceUserCertValidityOverflow(t *testing.T) {
 }
 
 func TestResourceUserCertUnknownValidity(t *testing.T) {
-	t.Log("FIXME unknown validity causes an inconsistent plan")
-
 	r.UnitTest(t, r.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
@@ -190,13 +188,34 @@ func TestResourceUserCertUnknownValidity(t *testing.T) {
 					r.TestCheckResourceAttr("ssh_user_cert.test", "ready_for_renewal", "false"),
 				),
 			},
+
+			// Changing terraform_data.hours.input makes validity_period_hours unknown again
+			// during planning and should produce a new two-hour certificate.
+			{
+				Config: userCertConfigHCL("terraform_data.hours.output", "0", 2),
+				Check: r.ComposeAggregateTestCheckFunc(
+					r.TestCheckResourceAttr("ssh_user_cert.test", "validity_period_hours", "2"),
+					r.TestCheckResourceAttr("ssh_user_cert.test", "ready_for_renewal", "false"),
+					r.TestCheckResourceAttrWith("ssh_user_cert.test", "cert_authorized_key", func(value string) error {
+						cert, err := parseCert(value)
+						if err != nil {
+							return err
+						}
+
+						expected := cert.ValidAfter + 2*3600
+						if cert.ValidBefore != expected {
+							return fmt.Errorf("incorrect ValidBefore: %d, wanted %d", cert.ValidBefore, expected)
+						}
+
+						return nil
+					}),
+				),
+			},
 		},
 	})
 }
 
 func TestResourceUserCertUnknownEarlyRenewal(t *testing.T) {
-	t.Log("FIXME unknown early renewal hours cause a conversion error")
-
 	r.UnitTest(t, r.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),

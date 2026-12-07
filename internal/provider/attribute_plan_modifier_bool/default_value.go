@@ -39,6 +39,10 @@ func (apm *readyForRenewalAttributePlanModifier) PlanModifyBool(ctx context.Cont
 		return
 	}
 
+	if validityPeriodHours.IsNull() || validityPeriodHours.IsUnknown() {
+		return
+	}
+
 	if validityPeriodHours.ValueInt64() == 0 {
 		res.PlanValue = types.BoolValue(true)
 
