@@ -28,13 +28,9 @@ func TestResourceUserCert(t *testing.T) {
 					r.TestCheckResourceAttr("ssh_user_cert.test", "validity_end_time", "2023-01-01T13:00:00Z"),
 					r.TestCheckResourceAttr("ssh_user_cert.test", "ready_for_renewal", "false"),
 					r.TestCheckResourceAttrWith("ssh_user_cert.test", "cert_authorized_key", func(value string) error {
-						pubKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(value))
+						cert, err := parseCert(value)
 						if err != nil {
-							return fmt.Errorf("error parsing cert: %s", err)
-						}
-						cert, ok := pubKey.(*ssh.Certificate)
-						if !ok {
-							return fmt.Errorf("got wrong type for public key")
+							return err
 						}
 
 						if expected, got := keyId1, cert.KeyId; got != expected {
@@ -164,13 +160,9 @@ func TestResourceUserCertValidityOverflow(t *testing.T) {
 			{
 				Config: userCertConfig(int(maxDurationHours), 0, keyId1),
 				Check: r.TestCheckResourceAttrWith("ssh_user_cert.test", "cert_authorized_key", func(value string) error {
-					pubKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(value))
+					cert, err := parseCert(value)
 					if err != nil {
-						return fmt.Errorf("error parsing cert: %w", err)
-					}
-					cert, ok := pubKey.(*ssh.Certificate)
-					if !ok {
-						return fmt.Errorf("got wrong type for public key")
+						return err
 					}
 
 					expected := cert.ValidAfter + uint64(maxDurationHours)*3600
@@ -248,6 +240,57 @@ func TestResourceUserCertRejectCert(t *testing.T) {
 	})
 }
 
+func TestResourceUserCertKeyIdChange(t *testing.T) {
+	var cert1 *ssh.Certificate
+
+	r.UnitTest(t, r.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
+		Steps: []r.TestStep{
+			{
+				Config: userCertConfig(1, 0, keyId1),
+				Check: r.TestCheckResourceAttrWith("ssh_user_cert.test", "cert_authorized_key", func(value string) error {
+					var err error
+					cert1, err = parseCert(value)
+					return err
+				}),
+			},
+			{
+				Config: userCertConfig(1, 0, keyId2),
+				Check: r.TestCheckResourceAttrWith("ssh_user_cert.test", "cert_authorized_key", func(value string) error {
+					cert2, err := parseCert(value)
+					if err != nil {
+						return err
+					}
+
+					if cert1.Serial == cert2.Serial {
+						return fmt.Errorf("changing key_id from %q to %q did not create a new certificate", keyId1, keyId2)
+					}
+
+					if cert2.KeyId != keyId2 {
+						return fmt.Errorf("expected key_id=%q, but got %q", keyId2, cert2.KeyId)
+					}
+
+					return nil
+				}),
+			},
+		},
+	})
+}
+
+func parseCert(authorizedKey string) (*ssh.Certificate, error) {
+	pubKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(authorizedKey))
+	if err != nil {
+		return nil, fmt.Errorf("error parsing cert: %w", err)
+	}
+	cert, ok := pubKey.(*ssh.Certificate)
+	if !ok {
+		return nil, fmt.Errorf("expected an SSH certificate, got %T", pubKey)
+	}
+
+	return cert, nil
+}
+
 func setTimeForTest(timeStr string) func() {
 	return func() {
 		overridableTimeFunc = func() time.Time {
@@ -321,4 +364,5 @@ ecdsa-sha2-nistp521-cert-v01@openssh.com AAAAKGVjZHNhLXNoYTItbmlzdHA1MjEtY2VydC1
 `
 
 	keyId1 = "testUser"
+	keyId2 = "testUser2"
 )
