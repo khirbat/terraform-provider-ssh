@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"net"
 	"sync"
@@ -251,6 +252,13 @@ func (r *commonCert) Create(ctx context.Context, req resource.CreateRequest, res
 	var err error
 	if !newState.CAPrivateKeyPEM.IsNull() {
 		signer, err = ssh.ParsePrivateKey([]byte(newState.CAPrivateKeyPEM.ValueString()))
+
+		if _, ok := errors.AsType[*ssh.PassphraseMissingError](err); ok {
+			resp.Diagnostics.AddAttributeError(path.Root("ca_private_key_pem"),
+				"Passphrase-protected private keys are not supported",
+				err.Error())
+			return
+		}
 
 		if err != nil {
 			resp.Diagnostics.AddError("Failed to create signer with private key", err.Error())

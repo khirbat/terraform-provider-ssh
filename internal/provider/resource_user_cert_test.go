@@ -375,6 +375,23 @@ t9y4e4nVpREo+V5jytqMKkOOUJnYTKYbm2XN2HPK01zFOJHHNqmu7uBFKNpOmRIM
 gi+o3CilfbQfQZ80swDjZnvsOB3Rmca6dzIJdq0P89B8A7GRGq4zDEITtBVdP7WY
 QveKd5z7HM3oQk7wRX0lO8AoWQvNOs+3FtW+g3PG7Q==
 -----END EC PRIVATE KEY-----`
+
+	// ssh-keygen -p -f ca  # after saving inputPrivateKey in ca.
+	inputPrivateKeyWithPassphrase = `
+-----BEGIN OPENSSH PRIVATE KEY-----
+b3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHIAAAAGYmNyeXB0AAAAGAAAABAR51lG58
+o5MkcUzwkPe8cAAAAAGAAAAAEAAACsAAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlz
+dHA1MjEAAACFBADTSGB0t9y4e4nVpREo+V5jytqMKkOOUJnYTKYbm2XN2HPK01zFOJHHNq
+mu7uBFKNpOmRIMgi+o3CilfbQfQZ80swDjZnvsOB3Rmca6dzIJdq0P89B8A7GRGq4zDEIT
+tBVdP7WYQveKd5z7HM3oQk7wRX0lO8AoWQvNOs+3FtW+g3PG7QAAAQDdKCHskbaD6N7jke
+8Jr0Cw1OqV3oCyMt6nKuatGJybpJ04Jj1sJFbOjnIX4TjMj5Bf/rugN+783Zb20AiJRkG8
+ME2MHZSYI9MSciT4a3e6+Wd8/NKiwr1jcLy0O9E3EzKJiMXBpU5WMDRgwrt0Ulars3canl
+O2bsqFlySxbP//h2Jw+HvlEgQrVllK9ZXGck62Ydv94Id2aXL5hhGK5SuHqqC1+ncX5OXG
+oWvHxg1wiGWEHtjIWeknTZ+4AwigyGwBupwNDQ/N/ArG+QUSiWo9kEfG8r1WBYXTle4Vhu
+LtTnhDcinrxO3kkJ61u1KrzBj33jVOx5GzF8rsOKwhmjdT
+-----END OPENSSH PRIVATE KEY-----
+`
+
 	inputPublicKeyOpenSSH = "ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAFM5KbXKVwcM545oB+0XUSI032WtFpk1HS+SW/uy72lS6kWpPItr+nuCHf/m0nSJwXr7s5HhY4ZHEgNtF41cl57IAChc2W/2f2genhG85N49UyRAv+Ex2f5WVMi9E973XqNR5t1xcchAfnVOfbc6Dqpfyh7zkwwr8wNm+CbOoQAcqKjoQ=="
 
 	// ssh-keygen -s ca -I id-xyz -n user id_ecdsa_test.pub  # after saving inputPrivateKey in ca and inputPublicKeyOpenSSH in id_ecdsa_test.pub.

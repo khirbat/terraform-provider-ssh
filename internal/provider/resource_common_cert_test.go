@@ -75,6 +75,13 @@ EOT
 `, inputPrivateKey)
 }
 
+func caPrivateKeyWithPassphraseHCL(_ *testing.T) string {
+	return fmt.Sprintf(`<<EOT
+%s
+EOT
+`, inputPrivateKeyWithPassphrase)
+}
+
 func caPublicKeyHCL(t *testing.T) string {
 	t.Helper()
 
@@ -273,6 +280,19 @@ func TestResourceHostCertCAMissing(t *testing.T) {
 				ExpectError: regexp.MustCompile(regexp.QuoteMeta(
 					`No attribute specified when one (and only one) of
 [ca_private_key_pem,ca_public_key_openssh] is required`)),
+			},
+		},
+	})
+}
+
+func TestResourceHostCertRejectsEncryptedCAKey(t *testing.T) {
+	r.UnitTest(t, r.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
+		Steps: []r.TestStep{
+			{
+				Config:      hostCertConfig("", caPrivateKeyWithPassphraseHCL(t), "null", keyId1),
+				ExpectError: regexp.MustCompile("Passphrase-protected private keys are not supported"),
 			},
 		},
 	})
