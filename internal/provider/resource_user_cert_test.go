@@ -6,7 +6,6 @@ package provider
 
 import (
 	"fmt"
-	"math"
 	"reflect"
 	"regexp"
 	"testing"
@@ -152,14 +151,18 @@ func TestResourceUserCertUpdate(t *testing.T) {
 
 func TestResourceUserCertValidityOverflow(t *testing.T) {
 	// First whole-hour value that overflows when multiplied by time.Hour.
-	const validityHours = math.MaxInt64/int64(time.Hour) + 1
+	const validityHours = maxDurationHours + 1
 
 	r.UnitTest(t, r.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
 		Steps: []r.TestStep{
 			{
-				Config: userCertConfig(int(validityHours), 0, keyId1),
+				Config:      userCertConfig(int(validityHours), 0, keyId1),
+				ExpectError: regexp.MustCompile("Attribute validity_period_hours value must be at most 2562047"),
+			},
+			{
+				Config: userCertConfig(int(maxDurationHours), 0, keyId1),
 				Check: r.TestCheckResourceAttrWith("ssh_user_cert.test", "cert_authorized_key", func(value string) error {
 					pubKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(value))
 					if err != nil {
@@ -170,9 +173,9 @@ func TestResourceUserCertValidityOverflow(t *testing.T) {
 						return fmt.Errorf("got wrong type for public key")
 					}
 
-					expected := cert.ValidAfter + uint64(validityHours)*3600
+					expected := cert.ValidAfter + uint64(maxDurationHours)*3600
 					if cert.ValidBefore != expected {
-						return fmt.Errorf("FIXME incorrect ValidBefore: %d, wanted %d", cert.ValidBefore, expected)
+						return fmt.Errorf("incorrect ValidBefore: %d, wanted %d", cert.ValidBefore, expected)
 					}
 					return nil
 				}),

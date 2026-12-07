@@ -7,6 +7,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -14,6 +15,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
+
+// maxDurationHours is the largest whole-hour duration that fits in time.Duration.
+const maxDurationHours = math.MaxInt64 / int64(time.Hour)
 
 func modifyPlanIfCertificateReadyForRenewal(ctx context.Context, req *resource.ModifyPlanRequest, res *resource.ModifyPlanResponse) {
 	validityEndTimePath := path.Root("validity_end_time")

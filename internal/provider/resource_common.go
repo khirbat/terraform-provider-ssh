@@ -6,8 +6,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/binary"
 	"fmt"
-	"math/big"
 	"net"
 	"sync"
 	"time"
@@ -106,7 +106,8 @@ func (r *commonCert) Schema(ctx context.Context, req resource.SchemaRequest, res
 					int64planmodifier.RequiresReplace(),
 				},
 				Validators: []validator.Int64{
-					int64validator.AtLeast(0),
+					int64validator.AtLeast(1),
+					int64validator.AtMost(maxDurationHours),
 				},
 				Description: "Number of hours, after initial issuing, that the certificate will remain valid for.",
 			},
@@ -159,6 +160,7 @@ func (r *commonCert) Schema(ctx context.Context, req resource.SchemaRequest, res
 				Default:  int64default.StaticInt64(0),
 				Validators: []validator.Int64{
 					int64validator.AtLeast(0),
+					int64validator.AtMost(maxDurationHours),
 				},
 				Description: "The resource will consider the certificate to have expired the given number of hours " +
 					"before its actual expiry time. This can be useful to deploy an updated certificate in advance of " +
@@ -389,8 +391,36 @@ func (r *commonCert) ImportState(ctx context.Context, req resource.ImportStateRe
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-func (r *commonCert) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, res *resource.ModifyPlanResponse) {
-	modifyPlanIfCertificateReadyForRenewal(ctx, &req, res)
+func (r *commonCert) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
+	modifyPlanIfCertificateReadyForRenewal(ctx, &req, resp)
+}
+
+func (*commonCert) ValidateConfig(ctx context.Context, req resource.ValidateConfigRequest, resp *resource.ValidateConfigResponse) {
+	var config commonCertModel
+
+	resp.Diagnostics.Append(req.Config.Get(ctx, &config)...)
+
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if config.ValidityPeriodHours.IsNull() || config.ValidityPeriodHours.IsUnknown() {
+		return
+	}
+
+	if config.EarlyRenewalHours.IsUnknown() {
+		return
+	}
+
+	if config.ValidityPeriodHours.ValueInt64() > config.EarlyRenewalHours.ValueInt64() {
+		return
+	}
+
+	resp.Diagnostics.AddAttributeError(
+		path.Root("early_renewal_hours"),
+		"Invalid early_renewal_hours",
+		"early_renewal_hours must be less than validity_period_hours.",
+	)
 }
 
 func baseCertificate(ctx context.Context, plan *tfsdk.Plan) (*ssh.Certificate, diag.Diagnostics) {
@@ -416,17 +446,11 @@ func baseCertificate(ctx context.Context, plan *tfsdk.Plan) (*ssh.Certificate, d
 	}
 	now := overridableTimeFunc()
 	template.ValidAfter = uint64(now.Unix())
-
-	// FIXME see TestResourceUserCertValidityOverflow
 	template.ValidBefore = uint64(now.Add(time.Duration(validityPeriodHours) * time.Hour).Unix())
 
-	serialNumberLimit := new(big.Int).Lsh(big.NewInt(1), 128)
-	serial, err := rand.Int(rand.Reader, serialNumberLimit)
-	if err != nil {
-		diags.AddError("Failed to generate serial number", err.Error())
-		return nil, diags
-	}
-	template.Serial = serial.Uint64()
+	var serial [8]byte
+	rand.Read(serial[:])
+	template.Serial = binary.BigEndian.Uint64(serial[:])
 
 	var validPrincipals types.List
 	diags.Append(plan.GetAttribute(ctx, path.Root("valid_principals"), &validPrincipals)...)
