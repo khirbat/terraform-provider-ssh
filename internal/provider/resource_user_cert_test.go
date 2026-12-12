@@ -5,6 +5,7 @@
 package provider
 
 import (
+	"bytes"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -17,6 +18,11 @@ import (
 )
 
 func TestResourceUserCert(t *testing.T) {
+	signer, err := ssh.ParsePrivateKey([]byte(inputPrivateKey))
+	if err != nil {
+		t.Fatal("error creating signer:", err)
+	}
+
 	r.UnitTest(t, r.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
@@ -31,6 +37,19 @@ func TestResourceUserCert(t *testing.T) {
 						cert, err := parseCert(value)
 						if err != nil {
 							return err
+						}
+
+						if !bytes.Equal(cert.SignatureKey.Marshal(), signer.PublicKey().Marshal()) {
+							return fmt.Errorf("certificate not signed by inputPrivateKey")
+						}
+
+						// Verify the certificate signature
+						checker := ssh.CertChecker{
+							Clock:                    overridableTimeFunc,
+							SupportedCriticalOptions: []string{"force-command", "source-address"},
+						}
+						if err := checker.CheckCert("test1.local", cert); err != nil {
+							return fmt.Errorf("invalid certificate: %w", err)
 						}
 
 						if expected, got := keyId1, cert.KeyId; got != expected {
