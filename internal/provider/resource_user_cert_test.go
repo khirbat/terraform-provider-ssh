@@ -125,7 +125,7 @@ func TestResourceUserCertRenewalState(t *testing.T) {
 	})
 }
 
-func TestResourceUserCertUpdate(t *testing.T) {
+func TestResourceUserCertRenewsEarly(t *testing.T) {
 	var previousCert string
 	r.UnitTest(t, r.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -139,7 +139,7 @@ func TestResourceUserCertUpdate(t *testing.T) {
 				}),
 			},
 			{
-				PreConfig: setTimeForTest("2023-01-01T19:00:00Z"),
+				PreConfig: setTimeForTest("2023-01-01T19:59:59Z"),
 				Config:    userCertConfig(10, 2, keyId1),
 				Check: r.TestCheckResourceAttrWith("ssh_user_cert.test", "cert_authorized_key", func(value string) error {
 					if value != previousCert {
@@ -150,11 +150,74 @@ func TestResourceUserCertUpdate(t *testing.T) {
 				}),
 			},
 			{
-				PreConfig: setTimeForTest("2023-01-01T21:00:00Z"),
+				PreConfig: setTimeForTest("2023-01-01T20:00:00Z"),
 				Config:    userCertConfig(10, 2, keyId1),
 				Check: r.TestCheckResourceAttrWith("ssh_user_cert.test", "cert_authorized_key", func(value string) error {
 					if value == previousCert {
-						return fmt.Errorf("certificate not updated even though early renewal time has passed")
+						return fmt.Errorf("certificate not replaced at renewal time")
+					}
+					previousCert = value
+					return nil
+				}),
+			},
+			{
+				PreConfig: setTimeForTest("2023-01-02T03:00:00Z"),
+				Config:    userCertConfig(10, 4, keyId1),
+				Check: r.TestCheckResourceAttrWith("ssh_user_cert.test", "cert_authorized_key", func(value string) error {
+					if value == previousCert {
+						return fmt.Errorf("certificate not replaced after moving renewal earlier")
+					}
+					previousCert = value
+					return nil
+				}),
+			},
+			{
+				PreConfig: setTimeForTest("2023-01-02T10:00:00Z"),
+				Config:    userCertConfig(10, 2, keyId1),
+				Check: r.ComposeAggregateTestCheckFunc(
+					r.TestCheckResourceAttr("ssh_user_cert.test", "early_renewal_hours", "2"),
+					r.TestCheckResourceAttrWith("ssh_user_cert.test", "cert_authorized_key", func(value string) error {
+						if value != previousCert {
+							return fmt.Errorf("certificate replaced after moving renewal later")
+						}
+						return nil
+					}),
+				),
+			},
+		},
+	})
+}
+
+func TestResourceUserCertRenewsAtExpiry(t *testing.T) {
+	var previousCert string
+	r.UnitTest(t, r.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
+		Steps: []r.TestStep{
+			{
+				Config: userCertConfig(10, 0, keyId1),
+				Check: r.TestCheckResourceAttrWith("ssh_user_cert.test", "cert_authorized_key", func(value string) error {
+					previousCert = value
+					return nil
+				}),
+			},
+			{
+				PreConfig: setTimeForTest("2023-01-01T21:59:59Z"),
+				Config:    userCertConfig(10, 0, keyId1),
+				Check: r.TestCheckResourceAttrWith("ssh_user_cert.test", "cert_authorized_key", func(value string) error {
+					if value != previousCert {
+						return fmt.Errorf("certificate updated before expiration")
+					}
+					previousCert = value
+					return nil
+				}),
+			},
+			{
+				PreConfig: setTimeForTest("2023-01-01T22:00:00Z"),
+				Config:    userCertConfig(10, 0, keyId1),
+				Check: r.TestCheckResourceAttrWith("ssh_user_cert.test", "cert_authorized_key", func(value string) error {
+					if value == previousCert {
+						return fmt.Errorf("certificate not replaced at expiration")
 					}
 					previousCert = value
 					return nil
