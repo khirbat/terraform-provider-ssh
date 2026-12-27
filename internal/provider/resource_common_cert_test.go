@@ -49,7 +49,7 @@ func (r testAgent) List() ([]*agent.Key, error) {
 	return r.Agent.List()
 }
 
-func hostCertConfig(providerConfig, caPrivateKey, caPublicKey, keyId string) string {
+func hostCertConfig(providerConfig, caPrivateKey, caPublicKey string) string {
 	return providerConfig + fmt.Sprintf(`
 resource "ssh_host_cert" "test" {
 	ca_private_key_pem = %s
@@ -65,7 +65,7 @@ resource "ssh_host_cert" "test" {
 	]
 	extensions = {}
 	critical_options = {}
-}`, caPrivateKey, caPublicKey, inputPublicKeyOpenSSH, keyId)
+}`, caPrivateKey, caPublicKey, inputPublicKeyOpenSSH, keyId1)
 }
 
 func caPrivateKeyHCL(_ *testing.T) string {
@@ -261,7 +261,7 @@ func TestResourceHostCertCAConflict(t *testing.T) {
 		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
 		Steps: []r.TestStep{
 			{
-				Config: hostCertConfig("", caPrivateKeyHCL(t), caPublicKeyHCL(t), keyId1),
+				Config: hostCertConfig("", caPrivateKeyHCL(t), caPublicKeyHCL(t)),
 				ExpectError: regexp.MustCompile(regexp.QuoteMeta(
 					`2 attributes specified when one (and only one) of
 [ca_private_key_pem,ca_public_key_openssh] is required`)),
@@ -276,7 +276,7 @@ func TestResourceHostCertCAMissing(t *testing.T) {
 		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
 		Steps: []r.TestStep{
 			{
-				Config: hostCertConfig("", "null", "null", keyId1),
+				Config: hostCertConfig("", "null", "null"),
 				ExpectError: regexp.MustCompile(regexp.QuoteMeta(
 					`No attribute specified when one (and only one) of
 [ca_private_key_pem,ca_public_key_openssh] is required`)),
@@ -291,7 +291,7 @@ func TestResourceHostCertRejectsEncryptedCAKey(t *testing.T) {
 		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
 		Steps: []r.TestStep{
 			{
-				Config:      hostCertConfig("", caPrivateKeyWithPassphraseHCL(t), "null", keyId1),
+				Config:      hostCertConfig("", caPrivateKeyWithPassphraseHCL(t), "null"),
 				ExpectError: regexp.MustCompile("Passphrase-protected private keys are not supported"),
 			},
 		},
@@ -307,7 +307,7 @@ func TestResourceHostCertNoSigner(t *testing.T) {
 		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
 		Steps: []r.TestStep{
 			{
-				Config:      hostCertConfig(providerConfig, "null", caPublicKeyHCL(t), keyId1),
+				Config:      hostCertConfig(providerConfig, "null", caPublicKeyHCL(t)),
 				ExpectError: regexp.MustCompile("No signer found"),
 			},
 		},
@@ -323,11 +323,11 @@ func TestResourceHostCertAgentSocketError(t *testing.T) {
 		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
 		Steps: []r.TestStep{
 			{
-				Config:      hostCertConfig(providerConfig, "null", caPublicKeyHCL(t), keyId1),
+				Config:      hostCertConfig(providerConfig, "null", caPublicKeyHCL(t)),
 				ExpectError: regexp.MustCompile("Failed to connect to SSH agent socket"),
 			},
 			{
-				Config: hostCertConfig(providerConfig, caPrivateKeyHCL(t), "null", keyId1),
+				Config: hostCertConfig(providerConfig, caPrivateKeyHCL(t), "null"),
 
 				// Private key signing doesn't need the agent socket.
 				Check: r.TestCheckResourceAttrSet("ssh_host_cert.test", "cert_authorized_key"),
@@ -358,7 +358,7 @@ func TestResourceHostCertAgentSigningError(t *testing.T) {
 		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
 		Steps: []r.TestStep{
 			{
-				Config:      hostCertConfig(providerConfig, "null", caPublicKeyHCL(t), keyId1),
+				Config:      hostCertConfig(providerConfig, "null", caPublicKeyHCL(t)),
 				ExpectError: regexp.MustCompile("Failed to sign certificate"),
 			},
 		},
@@ -374,7 +374,7 @@ func TestResourceHostCertAgentListError(t *testing.T) {
 		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
 		Steps: []r.TestStep{
 			{
-				Config:      hostCertConfig(providerConfig, "null", caPublicKeyHCL(t), keyId1),
+				Config:      hostCertConfig(providerConfig, "null", caPublicKeyHCL(t)),
 				ExpectError: regexp.MustCompile("Failed to list SSH agent signers"),
 			},
 		},
@@ -408,7 +408,7 @@ func TestResourceHostCertAgentSigning(t *testing.T) {
 		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
 		Steps: []r.TestStep{
 			{
-				Config: hostCertConfig(providerConfig, "null", caPublicKeyHCL(t), keyId1),
+				Config: hostCertConfig(providerConfig, "null", caPublicKeyHCL(t)),
 				Check: r.ComposeAggregateTestCheckFunc(
 					r.TestCheckResourceAttr("ssh_host_cert.test", "validity_start_time", "2023-01-01T12:00:00Z"),
 					r.TestCheckResourceAttr("ssh_host_cert.test", "validity_end_time", "2023-01-01T13:00:00Z"),
@@ -510,7 +510,7 @@ func TestResourceHostCertAgentSocketOverride(t *testing.T) {
 		PreCheck:                 setTimeForTest("2023-01-01T12:00:00Z"),
 		Steps: []r.TestStep{
 			{
-				Config: hostCertConfig(providerConfig, "null", caPublicKeyHCL(t), keyId1),
+				Config: hostCertConfig(providerConfig, "null", caPublicKeyHCL(t)),
 				Check: r.ComposeAggregateTestCheckFunc(
 					r.TestCheckResourceAttrWith("ssh_host_cert.test", "cert_authorized_key", func(value string) error {
 						pubKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(value))
