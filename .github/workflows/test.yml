@@ -4,8 +4,12 @@ name: Tests
 
 on:
   push:
+    # Skip tag pushes because Release already calls Tests.
+    branches:
+      - '**'
     paths-ignore:
       - 'README.md'
+  workflow_call:
 
 # Testing only needs permissions to read the repository contents.
 permissions:
