@@ -7,9 +7,18 @@ description: |-
 
 # ssh Provider
 
-A Terraform provider for creating [SSH certificates](https://man.openbsd.org/ssh-keygen#CERTIFICATES).
+This fork of [randomcoww/terraform-provider-ssh](https://github.com/randomcoww/terraform-provider-ssh) adds support for signing [SSH certificates](https://man.openbsd.org/ssh-keygen#CERTIFICATES) through an SSH agent. The agent can use a hardware-backed CA key without exposing the private key to Terraform.
 
-Certificates can be signed using either a CA private key or an SSH agent.
+## Compatibility
+
+This fork is **not backward compatible** with the upstream provider. The following changes apply to both host and user certificates.
+
+- The `ca_key_algorithm` attribute has been removed.
+- `valid_principals` must contain at least one entry. Empty strings and null entries are rejected.
+- `public_key_openssh` must contain a single public key.
+- `critical_options` and `extensions` no longer accept null values.
+- `validity_period_hours` must be between 1 and 2,562,047. `early_renewal_hours` must be less than `validity_period_hours`.
+- Changing `key_id` or `ca_private_key_pem` always replaces the certificate.
 
 ## Example Usage
 

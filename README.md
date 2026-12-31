@@ -1,10 +1,8 @@
 # Terraform SSH Provider
 
-Fork of [randomcoww/terraform-provider-ssh](https://github.com/randomcoww/terraform-provider-ssh).
+This fork of [randomcoww/terraform-provider-ssh](https://github.com/randomcoww/terraform-provider-ssh) adds support for signing [SSH certificates](https://man.openbsd.org/ssh-keygen#CERTIFICATES) through an SSH agent. The agent can use a hardware-backed CA key without exposing the private key to Terraform.
 
-`terraform-provider-ssh` issues [SSH certificates](https://man.openbsd.org/ssh-keygen#CERTIFICATES).
-
-This fork adds support for certificate signing through an SSH agent, so the provider does not need access to the CA private key. The SSH agent can also use an HSM-backed CA key that never leaves the hardware.
+See [Compatibility](docs/index.md#compatibility) for breaking changes.
 
 ## [Secretive](https://github.com/maxgoedjen/secretive) example
 
